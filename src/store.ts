@@ -11,8 +11,24 @@ import type { WatchSettings } from "@shared/settings";
 
 export type Disc = { key: string; song: SongData11 };
 
-const keyOf = (s: SongData11) =>
-  s.id || `${s.track_name ?? ""}|${s.artist ?? ""}|${s.album ?? ""}`;
+/** Main artist only ("Artist — Album" → "Artist"), trimmed and lowercased */
+const artistOf = (s: SongData11) => (s.artist ?? "").split(/\s+[—–]\s+/)[0].trim().toLowerCase();
+const titleOf = (s: SongData11) => (s.track_name ?? "").trim().toLowerCase();
+
+/** A CD's identity: its title and main artist (ids and albums often arrive late or change) */
+const keyOf = (s: SongData11) => `${titleOf(s)}|${artistOf(s)}`;
+
+/**
+ * Is this update the same song as the CD that's playing? Music apps often send
+ * a song's details in bursts (title first, then artist, album, id), so a
+ * missing artist on either side still counts as the same song.
+ */
+const sameSong = (a: SongData11, b: SongData11) => {
+  if (titleOf(a) !== titleOf(b)) return false;
+  const aa = artistOf(a);
+  const bb = artistOf(b);
+  return !aa || !bb || aa === bb;
+};
 
 type Store = {
   song: SongData11 | undefined;
@@ -79,20 +95,28 @@ export const useStore = create<Store>((set, get) => ({
       const key = keyOf(incoming);
       const here = discs[current];
 
-      if (here && here.key === key) {
-        // same CD: just refresh its data (play state, cover, liked...)
-        const song = { ...here.song, ...incoming, thumbnail: incoming.thumbnail || here.song.thumbnail };
+      if (here && sameSong(here.song, incoming)) {
+        // same CD: just refresh its data (play state, artist/album/cover arriving late, liked...)
+        // it keeps its key, so it doesn't fly in again
+        const song = {
+          ...here.song,
+          ...incoming,
+          artist: incoming.artist || here.song.artist,
+          album: incoming.album || here.song.album,
+          thumbnail: incoming.thumbnail || here.song.thumbnail,
+        };
         const next = discs.slice();
-        next[current] = { key, song };
+        next[current] = { key: here.key, song };
         set({ song, discs: next, progress: song.track_progress ?? 0, progressStamp: Date.now() });
         return;
       }
 
       // Went back to the previous CD (e.g. pressed previous)
-      if (current > 0 && discs[current - 1].key === key) {
-        const song = { ...discs[current - 1].song, ...incoming };
+      if (current > 0 && sameSong(discs[current - 1].song, incoming)) {
+        const prev = discs[current - 1];
+        const song = { ...prev.song, ...incoming, thumbnail: incoming.thumbnail || prev.song.thumbnail };
         const next = discs.slice();
-        next[current - 1] = { key, song };
+        next[current - 1] = { key: prev.key, song };
         set({ song, discs: next, current: current - 1, progress: 0, progressStamp: Date.now() });
         return;
       }
