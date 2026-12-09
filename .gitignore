@@ -1,0 +1,6 @@
+node_modules/
+dist/
+preview/out/
+preview/single/
+.DS_Store
+*.log
