@@ -24,6 +24,8 @@ const keyOf = (s: SongData11) => `${titleOf(s)}|${artistOf(s)}`;
  * missing artist on either side still counts as the same song.
  */
 const sameSong = (a: SongData11, b: SongData11) => {
+  // when both have an id, the id decides (a title correction keeps the same id)
+  if (a.id && b.id) return a.id === b.id;
   if (titleOf(a) !== titleOf(b)) return false;
   const aa = artistOf(a);
   const bb = artistOf(b);
@@ -82,49 +84,41 @@ export const useStore = create<Store>((set, get) => ({
   progressStamp: Date.now(),
   initialized: false,
   likedKeys: loadLiked(),
-  isLiked: (disc) => !!disc && (!!get().likedKeys[disc.key] || !!disc.song.liked),
+  isLiked: (disc) => !!disc && (!!get().likedKeys[keyOf(disc.song)] || !!disc.song.liked),
 
 
   init: async () => {
     if (get().initialized) return;
     set({ initialized: true });
 
-    const applySong = (incoming: SongData11) => {
-      if (!incoming.track_name) return;
+    /** Fold an update into the CD at `index` without swapping CDs */
+    const mergeInto = (index: number, incoming: SongData11, extra: Partial<Store> = {}) => {
+      const { discs } = get();
+      const disc = discs[index];
+      const song = {
+        ...disc.song,
+        ...incoming,
+        artist: incoming.artist || disc.song.artist,
+        album: incoming.album || disc.song.album,
+        thumbnail: incoming.thumbnail || disc.song.thumbnail,
+      };
+      const next = discs.slice();
+      next[index] = { key: disc.key, song };
+      set({ song, discs: next, progress: song.track_progress ?? 0, progressStamp: Date.now(), ...extra });
+    };
+
+    // A different song waits a moment before its CD goes in, so a burst of
+    // updates (title, then artist, album, id...) becomes one CD swap.
+    let pending: SongData11 | null = null;
+    let pendingTimer = 0;
+    let lastSwap = 0;
+
+    const putInNewCD = (incoming: SongData11) => {
       const { discs, current } = get();
-      const key = keyOf(incoming);
-      const here = discs[current];
-
-      if (here && sameSong(here.song, incoming)) {
-        // same CD: just refresh its data (play state, artist/album/cover arriving late, liked...)
-        // it keeps its key, so it doesn't fly in again
-        const song = {
-          ...here.song,
-          ...incoming,
-          artist: incoming.artist || here.song.artist,
-          album: incoming.album || here.song.album,
-          thumbnail: incoming.thumbnail || here.song.thumbnail,
-        };
-        const next = discs.slice();
-        next[current] = { key: here.key, song };
-        set({ song, discs: next, progress: song.track_progress ?? 0, progressStamp: Date.now() });
-        return;
-      }
-
-      // Went back to the previous CD (e.g. pressed previous)
-      if (current > 0 && sameSong(discs[current - 1].song, incoming)) {
-        const prev = discs[current - 1];
-        const song = { ...prev.song, ...incoming, thumbnail: incoming.thumbnail || prev.song.thumbnail };
-        const next = discs.slice();
-        next[current - 1] = { key: prev.key, song };
-        set({ song, discs: next, current: current - 1, progress: 0, progressStamp: Date.now() });
-        return;
-      }
-
-      // A new CD goes into the changer, right after the current one
       const MAX = 12;
-      let next = [...discs.slice(0, current + 1), { key, song: incoming }];
+      let next = [...discs.slice(0, current + 1), { key: `${keyOf(incoming)}#${Date.now()}`, song: incoming }];
       if (next.length > MAX) next = next.slice(next.length - MAX);
+      lastSwap = Date.now();
       set({
         song: incoming,
         discs: next,
@@ -132,8 +126,65 @@ export const useStore = create<Store>((set, get) => ({
         progress: incoming.track_progress ?? 0,
         progressStamp: Date.now(),
       });
+      // some sources announce the change before the title/artist are right
+      refetchSoon();
     };
 
+    const applySong = (incoming: SongData11) => {
+      if (!incoming.track_name) return;
+      const { discs, current } = get();
+      const here = discs[current];
+
+      // same CD: refresh its data (play state, late artist/album/cover, liked...)
+      if (here && sameSong(here.song, incoming)) {
+        window.clearTimeout(pendingTimer);
+        pending = null;
+        mergeInto(current, incoming);
+        return;
+      }
+
+      // details still settling right after a swap: fill in this CD, no new swap
+      if (here && Date.now() - lastSwap < 3000) {
+        mergeInto(current, incoming);
+        return;
+      }
+
+      // went back to the previous CD (e.g. pressed previous)
+      if (current > 0 && sameSong(discs[current - 1].song, incoming)) {
+        window.clearTimeout(pendingTimer);
+        pending = null;
+        lastSwap = Date.now();
+        mergeInto(current - 1, incoming, { current: current - 1 });
+        return;
+      }
+
+      // a different song: wait for its details to settle, then put in one new CD
+      if (!here) {
+        putInNewCD(incoming);
+        return;
+      }
+      pending = pending ? { ...pending, ...incoming } : incoming;
+      window.clearTimeout(pendingTimer);
+      pendingTimer = window.setTimeout(() => {
+        const p = pending;
+        pending = null;
+        if (p) putInNewCD(p);
+      }, 600);
+    };
+
+    let refetchTimers: number[] = [];
+    const refetchSoon = () => {
+      refetchTimers.forEach((t) => window.clearTimeout(t));
+      refetchTimers = [1000, 3000].map((ms) =>
+        window.setTimeout(() => {
+          DeskThing.getMusic()
+            .then((s) => {
+              if (s) applySong(s as SongData11);
+            })
+            .catch(() => {});
+        }, ms)
+      );
+    };
 
     DeskThing.on(DEVICE_CLIENT.MUSIC, (data) => {
       if (data.payload) applySong(data.payload as SongData11);
@@ -195,8 +246,8 @@ export const useStore = create<Store>((set, get) => ({
       payload: song.id || "",
     } as never);
     const nextLiked = { ...likedKeys };
-    if (nowLiked) nextLiked[disc.key] = true;
-    else delete nextLiked[disc.key];
+    if (nowLiked) nextLiked[keyOf(disc.song)] = true;
+    else delete nextLiked[keyOf(disc.song)];
     saveLiked(nextLiked);
     const updated = { ...song, liked: nowLiked };
     const nextDiscs = discs.slice();
