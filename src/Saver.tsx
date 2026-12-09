@@ -34,14 +34,31 @@ const splitArtist = (raw?: string | null) => (raw ? raw.split(/\s+[—–]\s+/)[
 export const Saver: FC<{
   active: boolean;
   song: SongData11 | undefined;
-  songKey: string;
+  songKey?: string;
   tint: string;
   mono: boolean;
   playing: boolean;
   clock: string;
   ampm: string;
   discNo: string;
-}> = ({ active, song, songKey, tint, mono, playing, clock, ampm, discNo }) => {
+}> = ({ active, song, tint, mono, playing, clock, ampm, discNo }) => {
+  // A song only counts as "changed" when its title or artist changes, and only
+  // once that has held for 1.5 s: music apps often send a song's details in
+  // several bursts (title first, then artist, album, id), which used to replay
+  // the animation over and over.
+  const rawKey = `${(song?.track_name || "").trim().toLowerCase()}|${splitArtist(song?.artist).toLowerCase()}`;
+  const [songKey, setSongKey] = useState(rawKey);
+  useEffect(() => {
+    if (rawKey === songKey) return;
+    if (!active) {
+      setSongKey(rawKey);
+      return;
+    }
+    const t = window.setTimeout(() => setSongKey(rawKey), 1500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawKey, active]);
+
   const [phase, setPhase] = useState<Phase>("closed");
   // what the saver is showing (it only switches songs between animations)
   const [shown, setShown] = useState<{ key: string; song: SongData11 | undefined; tint: string }>({
