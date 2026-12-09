@@ -2,7 +2,7 @@
   "id": "cdchanger",
   "requires": [],
   "label": "CD Changer",
-  "version": "6.2.4",
+  "version": "6.2.5",
   "description": "A 3D crystal CD changer: each song drops in as its own CD. Three themes, holographic like stickers, a CD booklet, sounds, a laser-engraved CD screensaver, and a glow that reacts to your music (Windows).",
   "author": "Emmanuel López",
   "platforms": [
