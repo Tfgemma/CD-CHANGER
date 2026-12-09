@@ -1,0 +1,23 @@
+{
+  "id": "cdchanger",
+  "requires": [],
+  "label": "CD Changer",
+  "version": "6.2.2",
+  "description": "A 3D crystal CD changer: each song drops in as its own CD. Three themes, holographic like stickers, a CD booklet, sounds, a laser-engraved CD screensaver, and a glow that reacts to your music (Windows).",
+  "author": "Emmanuel López",
+  "platforms": [
+    "windows",
+    "linux",
+    "mac"
+  ],
+  "homepage": "https://github.com/Tfgemma/CD-CHANGER",
+  "repository": "https://github.com/Tfgemma/CD-CHANGER",
+  "template": "base",
+  "tags": [
+    "webappOnly"
+  ],
+  "requiredVersions": {
+    "server": ">=0.11.9",
+    "client": ">=0.11.2"
+  }
+}
