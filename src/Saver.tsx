@@ -34,23 +34,41 @@ const CaseLines: FC<{ strong?: boolean }> = ({ strong }) => (
  *  and the hub rosette that holds the disc */
 const CdMold: FC = () => (
   <svg className="ss-mold" viewBox="0 0 100 100" aria-hidden>
-    <circle cx="50" cy="50" r="46" className="m-rim" />
-    <circle cx="50" cy="50" r="44.6" className="m-thin" />
+    <defs>
+      <radialGradient id="mold-floor" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stopColor="#fff" stopOpacity="0.05" />
+        <stop offset="0.85" stopColor="#fff" stopOpacity="0.03" />
+        <stop offset="0.97" stopColor="#fff" stopOpacity="0.16" />
+        <stop offset="1" stopColor="#fff" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="mold-lip" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+        <stop offset="0.45" stopColor="#fff" stopOpacity="0.25" />
+        <stop offset="0.55" stopColor="#fff" stopOpacity="0.2" />
+        <stop offset="1" stopColor="#fff" stopOpacity="0.8" />
+      </linearGradient>
+    </defs>
+    {/* the round recess with its glossy lip */}
+    <circle cx="50" cy="50" r="46" fill="url(#mold-floor)" />
+    <circle cx="50" cy="50" r="46" className="m-lip" stroke="url(#mold-lip)" />
+    <circle cx="50.5" cy="50.6" r="45" className="m-thin" />
+    {/* the raised hub and its ridges */}
     <circle cx="50" cy="50" r="20" className="m-thin" />
-    <circle cx="50" cy="50" r="13.5" className="m-ridge" />
-    <circle cx="50" cy="50" r="7.2" className="m-hub" />
+    <circle cx="50" cy="50" r="15" className="m-ridge" stroke="url(#mold-lip)" />
+    <circle cx="50.4" cy="50.5" r="13.6" className="m-thin" />
+    <circle cx="50" cy="50" r="7.4" className="m-hub" stroke="url(#mold-lip)" />
     {[0, 90, 180, 270].map((a) => (
       <circle
         key={a}
-        cx={50 + 10.3 * Math.cos(((a + 45) * Math.PI) / 180)}
-        cy={50 + 10.3 * Math.sin(((a + 45) * Math.PI) / 180)}
-        r="1.25"
+        cx={50 + 10.6 * Math.cos(((a + 45) * Math.PI) / 180)}
+        cy={50 + 10.6 * Math.sin(((a + 45) * Math.PI) / 180)}
+        r="1.5"
         className="m-hole"
       />
     ))}
     {Array.from({ length: 12 }, (_, i) => {
       const a = (i * 30 * Math.PI) / 180;
-      return <line key={i} x1={50 + 7.4 * Math.cos(a)} y1={50 + 7.4 * Math.sin(a)} x2={50 + 8.8 * Math.cos(a)} y2={50 + 8.8 * Math.sin(a)} className="m-tooth" />;
+      return <line key={i} x1={50 + 7.6 * Math.cos(a)} y1={50 + 7.6 * Math.sin(a)} x2={50 + 9.2 * Math.cos(a)} y2={50 + 9.2 * Math.sin(a)} className="m-tooth" />;
     })}
   </svg>
 );
@@ -189,7 +207,20 @@ export const Saver: FC<{
           </div>
 
           {/* the album art, pressed between the lid and the mold */}
-          <div className="ss-press">{cutout && <img key={cutout.length} className="ss-cut" src={cutout} alt="" draggable={false} />}</div>
+          <div className="ss-press" key={cutout?.length ?? 0}>
+            {cutout && (
+              <>
+                {/* its shadow falls on the mold at the back of the case */}
+                <img className="ss-cut shadow" src={cutout} alt="" draggable={false} />
+                {/* stacked copies give it real thickness, like pressed flowers */}
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                  <img key={i} className={`ss-cut layer l${i}`} src={cutout} alt="" draggable={false} />
+                ))}
+                <img className="ss-cut top" src={cutout} alt="" draggable={false} />
+                <div className="ss-cut-sheen" style={{ WebkitMaskImage: `url(${cutout})`, maskImage: `url(${cutout})` }} />
+              </>
+            )}
+          </div>
 
           {/* front lid, hinged on the left: opens a little and stays ajar */}
           <div className="plate front ss-lid3d">
