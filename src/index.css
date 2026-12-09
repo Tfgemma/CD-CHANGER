@@ -1715,3 +1715,14 @@ button:focus-visible {
 .screen.idle .pulse {
   display: none;
 }
+
+/* ---------- screensaver v3: clear picture CD (v6.3.0) ---------- */
+.ss-disc3d .ss-holo {
+  opacity: 0.4;
+}
+.ss-face.blank {
+  background: radial-gradient(circle, transparent 0 7.5%, rgba(220, 230, 255, 0.12) 8% 14.5%, rgba(14, 16, 26, 0.4) 15%, rgba(14, 16, 26, 0.32) 90%, rgba(220, 230, 255, 0.5) 97.5%, transparent 99%);
+}
+.ss-disc3d .disc-rim {
+  opacity: 0.55;
+}

@@ -5,11 +5,11 @@ import { playHinge, playSwap } from "./sounds";
 
 /**
  * Full-screen screensaver.
- *   closed → the case sits closed with the engraved CD inside
+ *   closed → the crystal case sits closed with the clear picture CD inside
  *   open   → the lid swings open a little and stays ajar
- *   art    → the full album photo drops into the case
  *   out    → the CD slides out to the right and spins
- * When the song changes it plays backwards (CD in, photo out) and runs again.
+ * When the song changes the CD slides back in, the new cover fades onto it,
+ * and it slides out again.
  */
 type Phase = "closed" | "open" | "art" | "out" | "back";
 
@@ -87,8 +87,7 @@ export const Saver: FC<{
       setPhase("open");
       playHinge(true);
     });
-    later(2100, () => setPhase("art"));
-    later(3300, () => {
+    later(2300, () => {
       setPhase("out");
       playSwap();
     });
@@ -108,7 +107,7 @@ export const Saver: FC<{
       setShown({ key: songKey, song, tint });
       setPhase("art");
     });
-    later(2500, () => {
+    later(2300, () => {
       setPhase("out");
       playSwap();
     });
@@ -133,7 +132,8 @@ export const Saver: FC<{
     [title, artist].filter(Boolean).join("  ✦  ") || "cd changer",
     `cd changer  ✦  laser etched  ✦  disc ${discNo}`,
     mono,
-    active
+    active,
+    true
   );
 
   return (
@@ -141,12 +141,9 @@ export const Saver: FC<{
       <div className="ss-scene">
         {/* same 3D crystal case as the changer, tilted the same way */}
         <div className="ss-cd3d">
-          {/* back tray, with the album photo dropping in as the insert */}
+          {/* clear back tray: no insert, the cover is printed on the CD itself */}
           <div className="plate back">
             <CaseLines />
-          </div>
-          <div className="ss-insert">
-            {s?.thumbnail && <img key={shown.key} className="ss-art" src={s.thumbnail} alt="" draggable={false} />}
           </div>
 
           {/* case edges, so it has real thickness */}
@@ -155,11 +152,11 @@ export const Saver: FC<{
           <div className="edge left" />
           <div className="edge right" />
 
-          {/* the laser-engraved CD, with the silver rim for thickness; slides out to the right */}
+          {/* the clear picture CD with its engraved rings; slides out to the right */}
           <div className="ss-disc3d">
             <div className="disc-rim r1" />
             <div className="disc-rim r2" />
-            {disc ? <img className="ss-face" src={disc} alt="" draggable={false} /> : <div className="ss-face blank" />}
+            {disc ? <img key={disc.length} className="ss-face" src={disc} alt="" draggable={false} /> : <div className="ss-face blank" />}
             <div className="ss-holo" />
             <div className="ss-spec" />
           </div>

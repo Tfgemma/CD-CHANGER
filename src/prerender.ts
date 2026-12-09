@@ -242,7 +242,8 @@ export async function renderEngravedDisc(
   ringText: string,
   hubText: string,
   mono: boolean,
-  size = 640
+  size = 640,
+  clear = false
 ): Promise<string> {
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -255,6 +256,8 @@ export async function renderEngravedDisc(
     ctx.arc(r, r, outer * r, 0, TAU);
     ctx.arc(r, r, inner * r, 0, TAU, true);
   };
+
+  if (clear) return renderClearDisc(ctx, size, art, ringText, hubText, mono, annulus);
 
   // smoked metal body
   ctx.save();
@@ -405,6 +408,149 @@ export async function renderEngravedDisc(
   return c.toDataURL("image/png");
 }
 
+/**
+ * A clear polycarbonate CD with the cover printed on it in full color: the
+ * cover's own background turns see-through, so the subject floats on the
+ * clear disc (like a printed picture disc in a crystal case).
+ */
+async function renderClearDisc(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  art: string | null | undefined,
+  ringText: string,
+  hubText: string,
+  mono: boolean,
+  annulus: (inner: number, outer: number) => void
+): Promise<string> {
+  const r = size / 2;
+  const TAU = Math.PI * 2;
+  const c = ctx.canvas;
+
+  // the clear body: a faint smoky tint so it reads as plastic on any background
+  ctx.save();
+  annulus(0.145, 0.985);
+  ctx.clip("evenodd");
+  const body = ctx.createRadialGradient(r, r, r * 0.14, r, r, r);
+  body.addColorStop(0, "rgba(10,12,20,0.30)");
+  body.addColorStop(0.7, "rgba(10,12,20,0.38)");
+  body.addColorStop(1, "rgba(200,210,235,0.18)");
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, size, size);
+
+  // the printed cover
+  if (art) {
+    try {
+      const img = await loadImage(art);
+      const N = size;
+      const ec = document.createElement("canvas");
+      ec.width = ec.height = N;
+      const ex = ec.getContext("2d", { willReadFrequently: true })!;
+      drawCover(ex, img, 0, 0, N, N);
+      const id = ex.getImageData(0, 0, N, N);
+      const p = id.data;
+      let br = 0, bg = 0, bb = 0, bn = 0;
+      for (let k = 0; k < N; k += 4) {
+        for (const [u, v] of [[k, 0], [k, N - 1], [0, k], [N - 1, k]]) {
+          const o = (v * N + u) * 4;
+          br += p[o]; bg += p[o + 1]; bb += p[o + 2]; bn++;
+        }
+      }
+      br /= bn; bg /= bn; bb /= bn;
+      const bgL = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
+      for (let j = 0; j < N * N; j++) {
+        const o = j * 4;
+        const dist = Math.hypot(p[o] - br, p[o + 1] - bg, p[o + 2] - bb) / 255;
+        let a = Math.min(1, Math.max(0, (dist - 0.06) * 3.4));
+        // dark backgrounds turn see-through, light ones stay printed
+        a = Math.max(a, bgL > 0.35 ? 0.9 : 0.14);
+        if (mono) {
+          const L = 0.299 * p[o] + 0.587 * p[o + 1] + 0.114 * p[o + 2];
+          p[o] = p[o + 1] = p[o + 2] = L;
+        }
+        p[o + 3] = a * 255;
+      }
+      ex.putImageData(id, 0, 0);
+      ctx.drawImage(ec, 0, 0);
+    } catch {
+      /* no cover: just the clear disc */
+    }
+  }
+
+  // grooves and a soft light band across the plastic
+  ctx.strokeStyle = "rgba(255,255,255,0.06)";
+  ctx.lineWidth = 1;
+  for (let rr = r * 0.16; rr < r * 0.98; rr += 2.6) {
+    ctx.beginPath();
+    ctx.arc(r, r, rr, 0, TAU);
+    ctx.stroke();
+  }
+  const anyCtx = ctx as unknown as { createConicGradient?: (a: number, x: number, y: number) => CanvasGradient };
+  if (anyCtx.createConicGradient) {
+    const sheen = anyCtx.createConicGradient(0.5, r, r);
+    sheen.addColorStop(0, "rgba(255,255,255,0.16)");
+    sheen.addColorStop(0.1, "rgba(255,255,255,0)");
+    sheen.addColorStop(0.4, "rgba(255,255,255,0)");
+    sheen.addColorStop(0.5, "rgba(255,255,255,0.14)");
+    sheen.addColorStop(0.6, "rgba(255,255,255,0)");
+    sheen.addColorStop(0.9, "rgba(255,255,255,0)");
+    sheen.addColorStop(1, "rgba(255,255,255,0.16)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, size, size);
+  }
+  ctx.restore();
+
+  // the clear data ring and its edges (like the reference's inner ring)
+  const band = (a: number, b: number, color: string) => {
+    ctx.save();
+    annulus(a, b);
+    ctx.fillStyle = color;
+    ctx.fill("evenodd");
+    ctx.restore();
+  };
+  band(0.075, 0.33, "rgba(225,235,255,0.07)");
+  band(0.328, 0.336, "rgba(255,255,255,0.45)");
+  band(0.24, 0.244, "rgba(255,255,255,0.25)");
+
+  // engraved text rings
+  const ring = (text: string, radius: number, px: number, alpha: number) => {
+    ctx.save();
+    ctx.font = `700 ${px}px Orbitron, "Space Mono", sans-serif`;
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 3;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const unit = text + "  ✦  ";
+    const circ = TAU * radius;
+    let s = unit;
+    while (ctx.measureText(s + unit).width < circ * 0.98) s += unit;
+    const total = ctx.measureText(s).width;
+    const spread = circ / total;
+    let angle = -Math.PI / 2;
+    ctx.translate(r, r);
+    for (const ch of [...s]) {
+      const w = ctx.measureText(ch).width * spread;
+      angle += w / 2 / radius;
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.translate(0, -radius);
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      angle += w / 2 / radius;
+    }
+    ctx.restore();
+  };
+  ring(ringText.toUpperCase(), r * 0.9, size * 0.026, 0.85);
+  ring(hubText.toUpperCase(), r * 0.192, size * 0.0125, 0.65);
+
+  band(0.072, 0.08, "rgba(255,255,255,0.75)");
+  band(0.122, 0.132, "rgba(255,255,255,0.7)");
+  band(0.142, 0.148, "rgba(255,255,255,0.35)");
+  band(0.975, 0.99, "rgba(255,255,255,0.8)");
+  band(0.955, 0.962, "rgba(255,255,255,0.28)");
+  return c.toDataURL("image/png");
+}
+
 const engravedCache = new Map<string, string>();
 
 export function useEngravedDisc(
@@ -413,9 +559,10 @@ export function useEngravedDisc(
   ringText: string,
   hubText: string,
   mono: boolean,
-  enabled = true
+  enabled = true,
+  clear = false
 ) {
-  const key = [mono ? "m" : tint, ringText, hubText, art ?? "_"].join("|");
+  const key = [clear ? "clear" : "", mono ? "m" : tint, ringText, hubText, art ?? "_"].join("|");
   const [url, setUrl] = useState<string | null>(engravedCache.get(key) ?? null);
   useEffect(() => {
     let cancelled = false;
@@ -427,7 +574,7 @@ export function useEngravedDisc(
     if (!enabled) return;
     // wait for the ring font, so the engraving isn't drawn in a fallback font
     const fontReady = document.fonts?.load ? document.fonts.load("700 20px Orbitron").catch(() => null) : Promise.resolve(null);
-    fontReady.then(() => renderEngravedDisc(art, tint, ringText, hubText, mono)).then((u) => {
+    fontReady.then(() => renderEngravedDisc(art, tint, ringText, hubText, mono, 640, clear)).then((u) => {
       if (engravedCache.size > 6) engravedCache.delete(engravedCache.keys().next().value as string);
       engravedCache.set(key, u);
       if (!cancelled) setUrl(u);
@@ -435,6 +582,6 @@ export function useEngravedDisc(
     return () => {
       cancelled = true;
     };
-  }, [key, art, tint, ringText, hubText, mono, enabled]);
+  }, [key, art, tint, ringText, hubText, mono, enabled, clear]);
   return url;
 }
