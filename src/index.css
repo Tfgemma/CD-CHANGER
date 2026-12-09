@@ -1681,3 +1681,37 @@ button:focus-visible {
 .ss .glint {
   position: absolute;
 }
+
+/* ---------- performance (v6.2.3) ---------- */
+/* glints and the sticker shine only animate on the CD in front */
+.slot:not(.current) .glint,
+.slot:not(.current) .sticker .shine {
+  display: none;
+}
+.slot:not(.current) .sticker.slap {
+  animation: none;
+}
+/* the glow behind the CD only fades, it doesn't scale */
+.pulse {
+  transform: translate(-50%, -50%);
+  will-change: opacity;
+}
+/* the hidden screensaver doesn't animate or take part in drawing */
+.ss {
+  visibility: hidden;
+  transition: opacity 1s ease, visibility 0s linear 1s;
+}
+.ss.on {
+  visibility: visible;
+  transition: opacity 1s ease, visibility 0s;
+}
+.ss:not(.on) * {
+  animation-play-state: paused !important;
+}
+/* while the screensaver is up, the changer behind it stops working too */
+.screen.idle .view.player * {
+  animation-play-state: paused !important;
+}
+.screen.idle .pulse {
+  display: none;
+}

@@ -207,17 +207,20 @@ const useMusicLevel = (enabled: boolean) => {
     let lastFrame = 0;
     const history: number[] = Array(9).fill(0);
     let lastShift = 0;
+    let lastGlow = -1;
+    let wasLive = false;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (now - lastFrame < 33) return; // ~30 fps is plenty
+      if (now - lastFrame < 50) return; // 20 fps is plenty for a glow
       lastFrame = now;
       const live = Date.now() - lastData < 2000;
       if (!live) target = 0;
       level += (target - level) * (target > level ? 0.55 : 0.12);
-      if (glow) {
-        glow.style.opacity = String(0.12 + level * 0.88);
-        glow.style.transform = `translate(-50%, -50%) scale(${0.86 + level * 0.22})`;
+      // only touch the page when something visibly changed
+      if (glow && Math.abs(level - lastGlow) > 0.02) {
+        lastGlow = level;
+        glow.style.opacity = (0.12 + level * 0.88).toFixed(2);
       }
       if (now - lastShift > 90) {
         lastShift = now;
@@ -226,17 +229,25 @@ const useMusicLevel = (enabled: boolean) => {
       }
       const bars = document.querySelectorAll<HTMLElement>("#level-bars i");
       bars.forEach((b, i) => {
-        b.style.transform = `scaleY(${Math.max(0.08, Math.min(1, history[i] * (0.75 + ((i * 7) % 5) * 0.08)))})`;
+        const v = Math.max(0.08, Math.min(1, history[i] * (0.75 + ((i * 7) % 5) * 0.08))).toFixed(2);
+        if (b.dataset.v !== v) {
+          b.dataset.v = v;
+          b.style.transform = `scaleY(${v})`;
+        }
       });
-      screen?.classList.toggle("audio-live", live);
+      if (live !== wasLive) {
+        wasLive = live;
+        screen?.classList.toggle("audio-live", live);
+      }
       if (!live && level < 0.01) {
         cancelAnimationFrame(raf);
         raf = 0;
-        bars.forEach((b) => (b.style.transform = ""));
-        if (glow) {
-          glow.style.opacity = "";
-          glow.style.transform = "";
-        }
+        bars.forEach((b) => {
+          b.style.transform = "";
+          delete b.dataset.v;
+        });
+        if (glow) glow.style.opacity = "";
+        lastGlow = -1;
       }
     };
 

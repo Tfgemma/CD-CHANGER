@@ -412,7 +412,8 @@ export function useEngravedDisc(
   tint: string,
   ringText: string,
   hubText: string,
-  mono: boolean
+  mono: boolean,
+  enabled = true
 ) {
   const key = [mono ? "m" : tint, ringText, hubText, art ?? "_"].join("|");
   const [url, setUrl] = useState<string | null>(engravedCache.get(key) ?? null);
@@ -423,6 +424,7 @@ export function useEngravedDisc(
       setUrl(cached);
       return;
     }
+    if (!enabled) return;
     // wait for the ring font, so the engraving isn't drawn in a fallback font
     const fontReady = document.fonts?.load ? document.fonts.load("700 20px Orbitron").catch(() => null) : Promise.resolve(null);
     fontReady.then(() => renderEngravedDisc(art, tint, ringText, hubText, mono)).then((u) => {
@@ -433,6 +435,6 @@ export function useEngravedDisc(
     return () => {
       cancelled = true;
     };
-  }, [key, art, tint, ringText, hubText, mono]);
+  }, [key, art, tint, ringText, hubText, mono, enabled]);
   return url;
 }

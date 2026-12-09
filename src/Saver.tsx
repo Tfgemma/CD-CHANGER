@@ -108,12 +108,15 @@ export const Saver: FC<{
   const s = shown.song;
   const title = s?.track_name || "Nothing playing";
   const artist = splitArtist(s?.artist);
+  // the engraved CD is heavy to draw, so only draw it while the screensaver is up
+  // (never during the changer's own animations)
   const disc = useEngravedDisc(
-    s?.thumbnail,
+    active ? s?.thumbnail : undefined,
     shown.tint,
     [title, artist].filter(Boolean).join("  ✦  ") || "cd changer",
     `cd changer  ✦  laser etched  ✦  disc ${discNo}`,
-    mono
+    mono,
+    active
   );
 
   return (
