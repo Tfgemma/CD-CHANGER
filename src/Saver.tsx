@@ -1,15 +1,16 @@
 import { FC, useEffect, useRef, useState } from "react";
 import type { SongData11 } from "@deskthing/types";
-import { useEngravedDisc } from "./prerender";
+import { useCutoutArt, useEngravedDisc } from "./prerender";
 import { playHinge, playSwap } from "./sounds";
 
 /**
  * Full-screen screensaver.
- *   closed → the crystal case sits closed with the clear picture CD inside
+ *   closed → the crystal case sits closed: the album art is pressed between the
+ *            clear lid and the case's CD mold, with the engraved CD under it
  *   open   → the lid swings open a little and stays ajar
- *   out    → the CD slides out to the right and spins
- * When the song changes the CD slides back in, the new cover fades onto it,
- * and it slides out again.
+ *   out    → the CD slides out to the right and spins, leaving the art in the mold
+ * When the song changes the CD slides back in, the new art fades in, and it
+ * slides out again.
  */
 type Phase = "closed" | "open" | "art" | "out" | "back";
 
@@ -26,6 +27,31 @@ const CaseLines: FC<{ strong?: boolean }> = ({ strong }) => (
     <rect x="3" y="3" width="94" height="94" rx="2.2" className="thin" />
     <path d="M1.2 27 h4 v16 h-4 M1.2 57 h4 v16 h-4" />
     <path d="M13 16 v-5 h5 M89 16 v-5 h-5 M13 84 v5 h5 M89 84 v5 h-5" />
+  </svg>
+);
+
+/** The clear plastic CD seat molded into the tray: the round recess, its ridges
+ *  and the hub rosette that holds the disc */
+const CdMold: FC = () => (
+  <svg className="ss-mold" viewBox="0 0 100 100" aria-hidden>
+    <circle cx="50" cy="50" r="46" className="m-rim" />
+    <circle cx="50" cy="50" r="44.6" className="m-thin" />
+    <circle cx="50" cy="50" r="20" className="m-thin" />
+    <circle cx="50" cy="50" r="13.5" className="m-ridge" />
+    <circle cx="50" cy="50" r="7.2" className="m-hub" />
+    {[0, 90, 180, 270].map((a) => (
+      <circle
+        key={a}
+        cx={50 + 10.3 * Math.cos(((a + 45) * Math.PI) / 180)}
+        cy={50 + 10.3 * Math.sin(((a + 45) * Math.PI) / 180)}
+        r="1.25"
+        className="m-hole"
+      />
+    ))}
+    {Array.from({ length: 12 }, (_, i) => {
+      const a = (i * 30 * Math.PI) / 180;
+      return <line key={i} x1={50 + 7.4 * Math.cos(a)} y1={50 + 7.4 * Math.sin(a)} x2={50 + 8.8 * Math.cos(a)} y2={50 + 8.8 * Math.sin(a)} className="m-tooth" />;
+    })}
   </svg>
 );
 
@@ -132,19 +158,20 @@ export const Saver: FC<{
     [title, artist].filter(Boolean).join("  ✦  ") || "cd changer",
     `cd changer  ✦  laser etched  ✦  disc ${discNo}`,
     mono,
-    active,
-    true
+    active
   );
+  const cutout = useCutoutArt(active ? s?.thumbnail : undefined, mono, active);
 
   return (
     <div className={`ss ${active ? "on" : ""} ph-${phase} ${playing ? "playing" : ""}`} aria-hidden={!active}>
       <div className="ss-scene">
         {/* same 3D crystal case as the changer, tilted the same way */}
         <div className="ss-cd3d">
-          {/* clear back tray: no insert, the cover is printed on the CD itself */}
+          {/* clear back tray with the molded CD seat */}
           <div className="plate back">
             <CaseLines />
           </div>
+          <CdMold />
 
           {/* case edges, so it has real thickness */}
           <div className="edge top" />
@@ -152,14 +179,17 @@ export const Saver: FC<{
           <div className="edge left" />
           <div className="edge right" />
 
-          {/* the clear picture CD with its engraved rings; slides out to the right */}
+          {/* the laser-engraved CD, sitting in the mold; slides out to the right */}
           <div className="ss-disc3d">
             <div className="disc-rim r1" />
             <div className="disc-rim r2" />
-            {disc ? <img key={disc.length} className="ss-face" src={disc} alt="" draggable={false} /> : <div className="ss-face blank" />}
+            {disc ? <img className="ss-face" src={disc} alt="" draggable={false} /> : <div className="ss-face blank" />}
             <div className="ss-holo" />
             <div className="ss-spec" />
           </div>
+
+          {/* the album art, pressed between the lid and the mold */}
+          <div className="ss-press">{cutout && <img key={cutout.length} className="ss-cut" src={cutout} alt="" draggable={false} />}</div>
 
           {/* front lid, hinged on the left: opens a little and stays ajar */}
           <div className="plate front ss-lid3d">

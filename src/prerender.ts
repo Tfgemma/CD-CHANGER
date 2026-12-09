@@ -585,3 +585,93 @@ export function useEngravedDisc(
   }, [key, art, tint, ringText, hubText, mono, enabled, clear]);
   return url;
 }
+
+
+/**
+ * The album art cut out along its own subject: the cover's background (read
+ * from its border) turns see-through, so it sits in the case like something
+ * pressed between the lid and the CD mold. Covers without one flat background
+ * stay whole.
+ */
+async function renderCutout(art: string, mono: boolean, size = 560): Promise<string> {
+  const img = await loadImage(art);
+  const N = size;
+  const c = document.createElement("canvas");
+  c.width = c.height = N;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  drawCover(ctx, img, 0, 0, N, N);
+  const id = ctx.getImageData(0, 0, N, N);
+  const p = id.data;
+  const border: number[][] = [];
+  for (let k = 0; k < N; k += 3) {
+    for (const [u, v] of [[k, 0], [k, N - 1], [0, k], [N - 1, k], [k, 2], [2, k], [k, N - 3], [N - 3, k]]) {
+      const o = (v * N + u) * 4;
+      border.push([p[o], p[o + 1], p[o + 2]]);
+    }
+  }
+  const mean = [0, 1, 2].map((i) => border.reduce((a, b) => a + b[i], 0) / border.length);
+  const spread =
+    Math.sqrt(border.reduce((a, b) => a + (b[0] - mean[0]) ** 2 + (b[1] - mean[1]) ** 2 + (b[2] - mean[2]) ** 2, 0) / border.length) / 255;
+  const flat = spread < 0.16;
+  const smooth = (e0: number, e1: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let j = 0; j < N * N; j++) {
+    const o = j * 4;
+    if (flat) {
+      const dist = Math.hypot(p[o] - mean[0], p[o + 1] - mean[1], p[o + 2] - mean[2]) / 255;
+      p[o + 3] = 255 * smooth(spread + 0.05, spread + 0.22, dist);
+    } else {
+      // a busy cover stays whole, but lets the mold show through a little
+      p[o + 3] = 222;
+    }
+    if (mono) {
+      const L = 0.299 * p[o] + 0.587 * p[o + 1] + 0.114 * p[o + 2];
+      p[o] = p[o + 1] = p[o + 2] = L;
+    }
+  }
+  ctx.putImageData(id, 0, 0);
+  if (!flat) {
+    // a whole cover: round its corners a little so it sits in the case like a card
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.beginPath();
+    const rr = N * 0.02;
+    ctx.roundRect ? ctx.roundRect(0, 0, N, N, rr) : ctx.rect(0, 0, N, N);
+    ctx.fill();
+  }
+  return c.toDataURL("image/png");
+}
+
+const cutoutCache = new Map<string, string>();
+
+export function useCutoutArt(art: string | null | undefined, mono: boolean, enabled = true) {
+  const key = `${mono ? "m" : "c"}|${art ?? "_"}`;
+  const [url, setUrl] = useState<string | null>(cutoutCache.get(key) ?? null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!art) {
+      setUrl(null);
+      return;
+    }
+    const cached = cutoutCache.get(key);
+    if (cached) {
+      setUrl(cached);
+      return;
+    }
+    if (!enabled) return;
+    renderCutout(art, mono)
+      .then((u) => {
+        if (cutoutCache.size > 6) cutoutCache.delete(cutoutCache.keys().next().value as string);
+        cutoutCache.set(key, u);
+        if (!cancelled) setUrl(u);
+      })
+      .catch(() => {
+        if (!cancelled) setUrl(art);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, art, mono, enabled]);
+  return url;
+}
